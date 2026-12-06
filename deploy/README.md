@@ -32,12 +32,34 @@ git push origin live
 cd ~/server
 git clone -b live https://github.com/gvansh24/gods-eye-view.git
 cd gods-eye-view
-cp deploy/env.example .env && chmod 600 .env   # keys are optional; see the comments in it
-sudo docker compose -f deploy/docker-compose.yml --env-file .env up -d --build
 ```
+
+Then push `live` (or re-run the last deploy): the workflow writes `.env` and builds.
+GitHub secrets `SERVER_HOST`, `SERVER_USER` and `SSH_PRIVATE_KEY` must exist.
 
 The OCI security list must allow ingress TCP 8080. Host iptables needs no change:
 Docker's FORWARD rules handle published ports.
+
+## API keys
+
+Keys live in **GitHub secrets**, not on the server by hand. Every deploy regenerates
+the server's `.env` from them, so a hand edit there is overwritten.
+
+```bash
+gh secret set CESIUM_ION_TOKEN -R gvansh24/gods-eye-view   # paste when prompted
+git commit --allow-empty -m "deploy: pick up new keys" && git push origin live
+```
+
+Supported: `CESIUM_ION_TOKEN`, `GOOGLE_MAPS_API_KEY`, `MAPILLARY_CLIENT_TOKEN`,
+`AISSTREAM_API_KEY`, `FIRMS_MAP_KEY` (see `deploy/env.example` for what each enables).
+To add another, list it in the workflow's `env:`, `envs:` and the `for` loop.
+Removing a secret removes the key on the next deploy.
+
+The Cesium, Google and Mapillary tokens are built into the page that every visitor
+downloads, so restrict them at the provider to `http://92.4.88.247:8080`.
+
+Non-secret settings (for example the `CCTV_*` switches) go in `~/server/gods-eye-view/.env.server`
+on the server; the deploy appends that file to `.env`.
 
 ## Why not upstream's Dockerfile
 
