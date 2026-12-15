@@ -82,3 +82,38 @@ jobs:
             test "$code" = 403
 
             echo "deployed $(git rev-parse --short HEAD)"
+
+            # Ask Cesium ion whether the token just built into the page works from
+            # the page's address: ion checks a token's "Allowed URLs" against the
+            # Referer, so send the public URL (GEV_PUBLIC_URL in .env.server, if the
+            # address changes). Prints HTTP codes only, never the token.
+            # Asset 1 = Cesium World Terrain, 2275207 = Google Photorealistic 3D Tiles.
+            ion_token=$(sed -n 's/^CESIUM_ION_TOKEN=//p' .env | head -n 1)
+            if [ -z "$ion_token" ]; then
+              echo "CESIUM CHECK: no CESIUM_ION_TOKEN reached .env, so the page has no Cesium token. Set it as a repository secret (not an environment secret), then push live."
+              exit 0
+            fi
+            case "$ion_token" in
+              *[[:space:]\"\']*)
+                echo "CESIUM CHECK: the token has spaces or quotes in it. Paste only the token into the secret."
+                exit 1 ;;
+            esac
+            site=$(sed -n 's/^GEV_PUBLIC_URL=//p' .env | head -n 1)
+            site=${site:-http://92.4.88.247:8080}
+            ion_bad=0
+            for asset in 1 2275207; do
+              code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 \
+                -H "Authorization: Bearer $ion_token" \
+                -H "Referer: $site/" -H "Origin: $site" \
+                "https://api.cesium.com/v1/assets/$asset/endpoint" || true)
+              case "$code" in
+                200) echo "CESIUM CHECK: asset $asset OK" ;;
+                401) echo "CESIUM CHECK: asset $asset refused (401). The token is invalid or revoked, or its Allowed URLs do not include $site (http vs https and the port must match)."; ion_bad=1 ;;
+                403|404) echo "CESIUM CHECK: asset $asset refused ($code). Add the asset to My Assets in ion (Asset Depot) and make sure the token may read it."; ion_bad=1 ;;
+                *) echo "CESIUM CHECK: asset $asset could not be checked (HTTP $code)." ;;
+              esac
+            done
+            if [ "$ion_bad" = 1 ]; then
+              echo "The app is deployed, but Cesium ion refuses its token (see CESIUM CHECK above)."
+              exit 1
+            fi

@@ -58,6 +58,12 @@ Removing a secret removes the key on the next deploy.
 The Cesium, Google and Mapillary tokens are built into the page that every visitor
 downloads, so restrict them at the provider to `http://92.4.88.247:8080`.
 
+Changing a secret does nothing until the next push to `live`: the token is baked into
+the page at build time. After each deploy the workflow asks Cesium ion whether the
+token works from the site's address and prints `CESIUM CHECK` lines; the job fails if
+ion refuses it (bad token, Allowed URLs not matching `http://92.4.88.247:8080` exactly,
+or an asset not in My Assets). Set `GEV_PUBLIC_URL` in `.env.server` if the address changes.
+
 Non-secret settings (for example the `CCTV_*` switches) go in `~/server/gods-eye-view/.env.server`
 on the server; the deploy appends that file to `.env`.
 
